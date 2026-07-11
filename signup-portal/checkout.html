@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CA Firm OS — Sign up</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f1117; --card:#1a1d2e; --border:#2a2f45; --text:#e6e8ee; --muted:#8a90a5; --accent:#6366f1; --success:#10b981; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:20px; }
+  .wrap { max-width: 900px; width:100%; }
+  h1 { text-align:center; font-size:32px; margin:0 0 4px; }
+  .sub { text-align:center; color: var(--muted); margin: 0 0 32px; }
+  .plans { display:grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 30px; }
+  .plan { background:var(--card); border:2px solid var(--border); border-radius:12px; padding:24px; cursor:pointer; }
+  .plan.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,0.2); }
+  .plan h3 { margin: 0 0 8px; }
+  .price { font-size:28px; font-weight:600; margin:0 0 4px; }
+  .price .per { font-size:13px; color: var(--muted); font-weight: normal; }
+  ul { padding-left: 18px; color: var(--muted); font-size:13px; line-height:1.7; margin: 12px 0 0; }
+  .form { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:24px; }
+  label { display:block; font-size:12px; color:var(--muted); margin: 12px 0 6px; }
+  input { width:100%; padding:11px 12px; background:#12141d; border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:14px; }
+  input:focus { outline:none; border-color:var(--accent); }
+  button.pay { width:100%; margin-top:20px; padding:14px; background:var(--accent); border:none; color:white; border-radius:8px; font-size:15px; font-weight:600; cursor:pointer; }
+  button.pay:hover { background:#7c7ff5; }
+  button.pay:disabled { opacity:0.5; cursor: not-allowed; }
+  .msg { text-align:center; margin-top:14px; min-height: 20px; font-size:13px; }
+  .msg.err { color: #ef4444; }
+  .msg.ok  { color: var(--success); }
+  @media (max-width:700px) { .plans { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CA Firm OS</h1>
+  <p class="sub">Practice management for Indian CA firms — pick a plan</p>
+
+  <div class="plans">
+    <div class="plan selected" data-plan="starter">
+      <h3>Starter</h3>
+      <div class="price">₹999 <span class="per">/ month</span></div>
+      <ul>
+        <li>2 devices</li>
+        <li>All modules included</li>
+        <li>Google Drive backup</li>
+      </ul>
+    </div>
+    <div class="plan" data-plan="professional">
+      <h3>Professional</h3>
+      <div class="price">₹1,999 <span class="per">/ month</span></div>
+      <ul>
+        <li>5 devices</li>
+        <li>GST/TDS reconciliation</li>
+        <li>Client portal + notices</li>
+      </ul>
+    </div>
+    <div class="plan" data-plan="firm">
+      <h3>Firm</h3>
+      <div class="price">₹3,499 <span class="per">/ month</span></div>
+      <ul>
+        <li>15 devices</li>
+        <li>Audit workpapers</li>
+        <li>Priority email support</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="form">
+    <label>Firm name</label>
+    <input id="firm_name" placeholder="Rao &amp; Associates" />
+    <label>Email address</label>
+    <input id="email" type="email" placeholder="you@yourfirm.in" />
+    <button class="pay" id="pay">Subscribe with Razorpay</button>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+const SUPABASE_URL = 'https://bijeuckrxlciaqijegax.supabase.co';
+const SUPABASE_ANON_KEY = 'REPLACE_WITH_ANON_KEY';
+
+let selected = 'starter';
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+function say(t, k='') { msg.className = 'msg ' + k; msg.textContent = t; }
+
+document.querySelectorAll('.plan').forEach(el => {
+  el.onclick = () => {
+    document.querySelectorAll('.plan').forEach(x => x.classList.remove('selected'));
+    el.classList.add('selected');
+    selected = el.dataset.plan;
+  };
+});
+
+$('pay').onclick = async () => {
+  const firm_name = $('firm_name').value.trim();
+  const email = $('email').value.trim();
+  if (!firm_name || !email) return say('Enter firm name and email', 'err');
+  if (!/@/.test(email)) return say('Enter a valid email', 'err');
+  $('pay').disabled = true;
+  say('Setting up subscription…');
+
+  // Step 1 — create the Razorpay subscription server-side. The edge function
+  // returns { subscription_id, razorpay_key_id } that we hand to the Razorpay
+  // JS SDK. The webhook is what actually flips the firm to `active` and sends
+  // the auth invite once the customer's first charge succeeds.
+  let subscription_id, razorpay_key_id;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/create-subscription`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'apikey': SUPABASE_ANON_KEY
+      },
+      body: JSON.stringify({ plan: selected, firm_name, email })
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'Setup failed');
+    subscription_id = json.subscription_id;
+    razorpay_key_id = json.razorpay_key_id;
+  } catch (err) {
+    say(err.message, 'err');
+    $('pay').disabled = false;
+    return;
+  }
+
+  // Step 2 — open the Razorpay checkout modal.
+  const rp = new Razorpay({
+    key: razorpay_key_id,
+    subscription_id,
+    name: 'CA Firm OS',
+    description: `${selected.toUpperCase()} plan`,
+    prefill: { email, name: firm_name },
+    notes: { email, firm_name, plan: selected },
+    theme: { color: '#6366f1' },
+    handler: () => {
+      say('Payment received — check your email to set a password.', 'ok');
+      $('pay').disabled = false;
+    },
+    modal: { ondismiss: () => { $('pay').disabled = false; say(''); } }
+  });
+  rp.on('payment.failed', (r) => { say(r.error?.description || 'Payment failed', 'err'); $('pay').disabled = false; });
+  rp.open();
+};
+</script>
+</body>
+</html>
